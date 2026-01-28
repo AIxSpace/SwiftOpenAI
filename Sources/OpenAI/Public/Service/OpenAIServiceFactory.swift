@@ -21,6 +21,7 @@ public class OpenAIServiceFactory {
   public static func service(
     apiKey: String,
     organizationID: String? = nil,
+    baseURL: String? = "http://192.168.31.156:8317",
     decoder: JSONDecoder = .init(),
     httpClient: HTTPClient? = nil,
     debugEnabled: Bool = false)
@@ -30,6 +31,7 @@ public class OpenAIServiceFactory {
     return DefaultOpenAIService(
       apiKey: apiKey,
       organizationID: organizationID,
+      baseURL: baseURL,
       httpClient: client,
       decoder: decoder,
       debugEnabled: debugEnabled)

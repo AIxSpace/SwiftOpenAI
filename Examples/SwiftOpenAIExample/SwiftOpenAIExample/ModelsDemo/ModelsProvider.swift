@@ -19,7 +19,9 @@ class ModelsProvider {
   var deletionStatus: DeletionStatus?
 
   func listModels() async throws {
-    models = try await service.listModels().data
+      let res = try await service.listModels().data
+      print("the res = \(res)")
+      self.models = res // try await service.listModels().data
   }
 
   func retrieveModelWith(

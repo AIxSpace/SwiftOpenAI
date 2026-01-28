@@ -105,5 +105,5 @@ struct OptionsListView: View {
   }
 
   @State private var selection: APIOption? = nil
-  @State private var customModel = ""
+  @State private var customModel = "glm-4.7"
 }

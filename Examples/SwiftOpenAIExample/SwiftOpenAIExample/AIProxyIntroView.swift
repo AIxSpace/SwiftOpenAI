@@ -49,17 +49,19 @@ struct AIProxyIntroView: View {
     }
   }
 
-  @State private var partialKey = ""
-  @State private var serviceURL = ""
+  @State private var partialKey = "syf-111"
+  @State private var serviceURL = "http://192.168.31.156:8317"
 
   private var canProceed: Bool {
     !(partialKey.isEmpty || serviceURL.isEmpty)
   }
 
   private var aiproxyService: OpenAIService {
-    OpenAIServiceFactory.service(
-      aiproxyPartialKey: partialKey,
-      aiproxyServiceURL: serviceURL != "" ? serviceURL : nil)
+      OpenAIServiceFactory.service(
+        aiproxyPartialKey: partialKey,
+        aiproxyServiceURL: serviceURL != "" ? serviceURL : nil,
+        debugEnabled: true
+      )
   }
 }
 

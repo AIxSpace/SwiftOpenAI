@@ -38,13 +38,14 @@ enum FunctionCallDefinition: String, CaseIterable {
 @Observable
 class ChatFunctionCallProvider {
   init(service: OpenAIService, customModel: String? = nil) {
-    self.service = service
-    self.customModel = customModel
+      self.service = service
+      self.customModel = customModel
+      self.customModel = "glm-4.7"
   }
 
   // MARK: - Initializer
 
-  let customModel: String?
+  var customModel: String? = "glm-4.7"
 
   // MARK: - Public Properties
 
@@ -53,31 +54,26 @@ class ChatFunctionCallProvider {
 
   @MainActor
   func generateImage(arguments: String) async throws -> String {
-    let dictionary = arguments.toDictionary()!
-    let prompt = dictionary["prompt"] as! String
+      let dictionary = arguments.toDictionary()!
+      let prompt = dictionary["prompt"] as! String
 
-    let assistantMessage = ChatMessageDisplayModel(
-      content: .content(.init(text: "Generating images...")),
-      origin: .received(.gpt))
-    updateLastAssistantMessage(assistantMessage)
+      let assistantMessage = ChatMessageDisplayModel(content: .content(.init(text: "Generating images...")), origin: .received(.gpt))
+      updateLastAssistantMessage(assistantMessage)
 
-    let urls = try await service.createImages(parameters: .init(prompt: prompt, model: .dallE3)).data?.compactMap(\.url)
-      .compactMap { URL(string: $0) } ?? []
+      let urls = try await service
+          .createImages(parameters: .init(prompt: prompt, model: .dallE3)).data?
+          .compactMap(\.url)
+          .compactMap { URL(string: $0) } ?? []
+      
+      let dalleAssistantMessage = ChatMessageDisplayModel(content: .content(.init(text: nil, urls: urls)), origin:.received(.dalle))
+      updateLastAssistantMessage(dalleAssistantMessage)
 
-    let dalleAssistantMessage = ChatMessageDisplayModel(
-      content: .content(.init(text: nil, urls: urls)),
-      origin: .received(.dalle))
-    updateLastAssistantMessage(dalleAssistantMessage)
-
-    return prompt
+      return prompt
   }
 
   // MARK: - Public Methods
 
-  func startChat(
-    prompt: String)
-    async throws
-  {
+  func startChat(prompt: String) async throws {
     defer {
       chatMessageParameters = []
     }
@@ -99,11 +95,7 @@ class ChatFunctionCallProvider {
         .gpt41106Preview
       }
 
-    let parameters = ChatCompletionParameters(
-      messages: chatMessageParameters,
-      model: model,
-      toolChoice: ToolChoice.auto,
-      tools: tools)
+    let parameters = ChatCompletionParameters(messages: chatMessageParameters, model: model, toolChoice: ToolChoice.auto, tools: tools)
 
     do {
       let chat = try await service.startChat(parameters: parameters)

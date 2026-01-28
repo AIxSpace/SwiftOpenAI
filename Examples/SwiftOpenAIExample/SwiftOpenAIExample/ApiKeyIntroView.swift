@@ -49,7 +49,7 @@ struct ApiKeyIntroView: View {
     }
   }
 
-  @State private var apiKey = ""
+  @State private var apiKey = "syf-111"
   @State private var organizationIdentifier = ""
   @State private var localOrganizationID: String? = nil
 }

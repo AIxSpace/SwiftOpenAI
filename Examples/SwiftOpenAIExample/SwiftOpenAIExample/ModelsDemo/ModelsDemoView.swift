@@ -36,7 +36,8 @@ struct ModelsDemoView: View {
         do {
           try await modelsProvider.listModels()
         } catch {
-          errorMessage = "\(error)"
+            errorMessage = "\(error)"
+            print("the error message = \(errorMessage)")
         }
       }
     }
