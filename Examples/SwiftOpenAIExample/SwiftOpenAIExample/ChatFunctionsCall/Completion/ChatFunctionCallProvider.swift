@@ -12,6 +12,7 @@ import SwiftUI
 
 enum FunctionCallDefinition: String, CaseIterable {
   case createImage = "create_image"
+  case getWeather = "get_weather"
 
   // Add more functions if needed, parallel function calling is supported.
 
@@ -29,6 +30,18 @@ enum FunctionCallDefinition: String, CaseIterable {
             "count": .init(type: .integer, description: "The number of images requested"),
           ],
           required: ["prompt", "count"])))
+    case .getWeather:
+      .init(function: .init(
+        name: rawValue,
+        strict: nil,
+        description: "Get the current weather in a given location",
+        parameters: .init(
+          type: .object,
+          properties: [
+            "location": .init(type: .string, description: "The city and state, e.g. San Francisco, CA"),
+            "unit": .init(type: .string, description: "The temperature unit to use. Infer this from the users location.", enum: ["celsius", "fahrenheit"])
+          ],
+          required: ["location", "unit"])))
     }
   }
 }
@@ -71,6 +84,53 @@ class ChatFunctionCallProvider {
       return prompt
   }
 
+  @MainActor
+  func getWeather(arguments: String) async throws -> String {
+    let dictionary = arguments.toDictionary()!
+    let location = dictionary["location"] as! String
+    let unit = dictionary["unit"] as? String ?? "celsius"
+    
+    let assistantMessage = ChatMessageDisplayModel(content: .content(.init(text: "Checking weather for \(location) using Open-Meteo...")), origin: .received(.gpt))
+    updateLastAssistantMessage(assistantMessage)
+    
+    // 1. Geocoding
+    guard let encodedLocation = location.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed),
+          let geocodingURL = URL(string: "https://geocoding-api.open-meteo.com/v1/search?name=\(encodedLocation)&count=1&language=en&format=json") else {
+        return "Failed to create geocoding URL for \(location)"
+    }
+    
+    let (geoData, _) = try await URLSession.shared.data(from: geocodingURL)
+    guard let geoJson = try JSONSerialization.jsonObject(with: geoData) as? [String: Any],
+          let results = geoJson["results"] as? [[String: Any]],
+          let firstResult = results.first,
+          let latitude = firstResult["latitude"] as? Double,
+          let longitude = firstResult["longitude"] as? Double else {
+        return "Could not find location: \(location)"
+    }
+    
+    // 2. Weather
+    // Open-Meteo uses "celsius" or "fahrenheit" in the `temperature_unit` parameter, but strictly it defaults to celsius.
+    // To get fahrenheit we need to append &temperature_unit=fahrenheit
+    let unitParam = unit.lowercased() == "fahrenheit" ? "&temperature_unit=fahrenheit" : ""
+    
+    guard let weatherURL = URL(string: "https://api.open-meteo.com/v1/forecast?latitude=\(latitude)&longitude=\(longitude)&current=temperature_2m\(unitParam)") else {
+        return "Failed to create weather URL"
+    }
+    
+    let (weatherData, _) = try await URLSession.shared.data(from: weatherURL)
+    guard let weatherJson = try JSONSerialization.jsonObject(with: weatherData) as? [String: Any],
+          let current = weatherJson["current"] as? [String: Any],
+          let temp = current["temperature_2m"] as? Double,
+          let currentUnits = weatherJson["current_units"] as? [String: Any],
+          let tempUnit = currentUnits["temperature_2m"] as? String else {
+        return "Failed to parse weather data"
+    }
+    
+    let weatherInfo = "The current weather in \(location) is \(temp)\(tempUnit)."
+    
+    return weatherInfo
+  }
+
   // MARK: - Public Methods
 
   func startChat(prompt: String) async throws {
@@ -109,7 +169,7 @@ class ChatFunctionCallProvider {
       /// # Step 2: check if the model wanted to call a function
       if let toolCalls = assistantMessage.toolCalls {
         /// # Step 3: call the function
-        availableFunctions = [.createImage: generateImage(arguments:)]
+        availableFunctions = [.createImage: generateImage(arguments:), .getWeather: getWeather(arguments:)]
         // Append the `assistantMessage` in to the `chatMessageParameters` to extend the conversation
         let parameterAssistantMessage = ChatCompletionParameters.Message(
           role: .assistant,
@@ -124,11 +184,7 @@ class ChatFunctionCallProvider {
           let functionToCall = availableFunctions[FunctionCallDefinition(rawValue: name!)!]!
           let arguments = toolCall.function.arguments
           let content = try await functionToCall(arguments)
-          let toolMessage = ChatCompletionParameters.Message(
-            role: .tool,
-            content: .text(content),
-            name: name,
-            toolCallID: id)
+          let toolMessage = ChatCompletionParameters.Message(role: .tool, content: .text(content), name: name, toolCallID: id)
           chatMessageParameters.append(toolMessage)
         }
 
